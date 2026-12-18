@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,25 @@ def test_the_dashboard_follows_the_events(window, tmp_path) -> None:
     assert app.stat_values["Upgrades"].cget("text") == "3"
     assert app.stat_values["Problems"].cget("text") == "1"
     assert "Bought 3 upgrades" in app.recent.get("1.0", "end")
+
+
+def test_the_progress_page_follows_the_log(window, tmp_path) -> None:
+    events = tmp_path / "logs" / "events.jsonl"
+    events.parent.mkdir(exist_ok=True)
+    now = time.time()
+    lines = [{"ts": now - 600, "event": "Bot started"}, {"ts": now - 300, "event": "Silver Box Collected"}]
+    events.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    app = window()
+    app.show("Progress")
+
+    assert app.progress_page.values["Silver boxes"].cget("text") == "1"
+    assert app.nav["Progress"].cget("style") == "Current.Nav.TButton"
+
+    with events.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": now, "event": "Silver Box Collected"}) + "\n")
+    app.poll()
+
+    assert app.progress_page.values["Silver boxes"].cget("text") == "2"
 
 
 def test_saving_a_setting_writes_the_config(window, tmp_path) -> None:
@@ -180,8 +200,8 @@ def test_the_window_in_spanish(window, monkeypatch) -> None:
     finally:
         set_language("en")
 
-    assert [app.nav[name].cget("text") for name in PAGES] == ["Panel", "Configuración", "Orden del árbol",
-                                                              "Actividad", "Ayuda"]
+    assert [app.nav[name].cget("text") for name in PAGES] == ["Panel", "Progreso", "Configuración",
+                                                              "Orden del árbol", "Actividad", "Ayuda"]
     assert (app.state_label.cget("text"), app.start_button.cget("text")) == ("Detenido", "Iniciar")
 
 

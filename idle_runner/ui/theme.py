@@ -80,6 +80,7 @@ def apply_theme(root: tk.Tk) -> None:
         style.map(f"{name}TRadiobutton", background=[("active", bg)], indicatorcolor=[("selected", p.accent)])
     style.configure("Title.TLabel", font="Title")
     style.configure("Stat.Panel.TLabel", background=p.surface, foreground=p.gold, font="Big")
+    style.configure("SmallStat.Panel.TLabel", background=p.surface, foreground=p.gold, font="Title")
     style.configure("Error.Panel.TLabel", background=p.surface, foreground=p.danger_text)
     style.configure("Error.TLabel", background=p.bg, foreground=p.danger_text)
     style.configure("Warning.TLabel", background=p.bg, foreground=p.warning)

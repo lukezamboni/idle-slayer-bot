@@ -27,12 +27,13 @@ from idle_runner.state import state_path, update_state
 from idle_runner.stats import summarize
 from idle_runner.ui.activity import EventTail, Session, apply, describe
 from idle_runner.ui.i18n import set_language, t
+from idle_runner.ui.progress_page import ProgressPage
 from idle_runner.ui.settings_page import SettingsPage
 from idle_runner.ui.theme import ASSETS, PALETTE, apply_theme, panel
 from idle_runner.ui.tree_page import TreePage
 from idle_runner.ui.updates import latest_tag, newer
 
-PAGES = ("Dashboard", "Settings", "Tree order", "Activity", "Help")
+PAGES = ("Dashboard", "Progress", "Settings", "Tree order", "Activity", "Help")
 KIND_COLOURS = {"buy": PALETTE.gold, "ascend": PALETTE.accent, "tree": PALETTE.accent, "minigame": PALETTE.text,
                 "box": PALETTE.text, "quest": PALETTE.gold, "problem": PALETTE.danger_text, "state": PALETTE.muted,
                 "raw": PALETTE.muted}
@@ -174,6 +175,9 @@ class App:
         self.pages["Settings"] = self.settings_page
         self.tree_page = TreePage(self.content, self.settings_page.tree_order, self.settings_page.set_tree_order)
         self.pages["Tree order"] = self.tree_page
+        self.progress_page = ProgressPage(self.content, Path(self.settings_page.settings.log_dir) / "events.jsonl")
+        self.pages["Progress"] = self.progress_page
+        self.current = ""
         for name, build in (("Dashboard", self.build_dashboard), ("Activity", self.build_activity),
                             ("Help", self.build_help)):
             self.pages[name] = ttk.Frame(self.content)
@@ -215,6 +219,10 @@ class App:
             self.nav[page_name].configure(style="Nav.TButton")
         self.pages[name].pack(fill="both", expand=True)
         self.nav[name].configure(style="Current.Nav.TButton")
+        self.current = name
+        if name == "Progress":
+            self.progress_page.update_from_log(visible=False)
+            self.progress_page.refresh()
 
     def build_dashboard(self, page: ttk.Frame) -> None:
         head = ttk.Frame(page)
@@ -351,6 +359,7 @@ class App:
         if path != self.tail.path:
             self.tail = EventTail(path)
             self.tail.offset = path.stat().st_size if path.exists() else 0  # this window's runs only
+        self.progress_page.follow(path)  # every run in the file: the hours before this window opened count
 
     def poll(self) -> None:
         while not self.bot.lines.empty():
@@ -362,6 +371,7 @@ class App:
             described = describe(record, self.session)
             if described:
                 self.add(record.get("ts", time.time()), *described)
+        self.progress_page.update_from_log(visible=self.current == "Progress")
         if self.update_tag and not self.update_label.cget("text"):
             self.show_update(self.update_tag)
         if not self.bot.running() and time.monotonic() - self.last_probe > 2:

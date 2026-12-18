@@ -10,7 +10,7 @@ import pytest
 from idle_runner.blackbox import ANOMALIES
 from idle_runner.config import Settings, check_ranges
 from idle_runner.game_settings import SETTINGS
-from idle_runner.ui import app, i18n, tree_page
+from idle_runner.ui import app, i18n, progress, progress_page, tree_page
 from idle_runner.ui.activity import DOING, MINIGAMES
 from idle_runner.ui.fields import CARDS, FIELDS
 from idle_runner.ui.i18n import SPANISH, set_language, system_language, t
@@ -63,6 +63,8 @@ def shown_texts() -> set[str]:
     texts |= set(CARDS) | set(app.PAGES) | set(app.FILTERS) | set(app.STATS) | {app.SETUP, app.SAFETY}
     texts |= set(DOING.values()) | set(MINIGAMES.values()) | set(ANOMALIES) | set(SETTINGS)
     texts |= set(tree_page.ORDER_COLUMNS + tree_page.REST_COLUMNS) - {"#"}
+    texts |= set(progress.PERIODS) | set(progress_page.STATS) | set(progress_page.STATE_NAMES.values())
+    texts |= {name for _, name, _ in progress_page.ROWS}
     try:  # every range rule broken at once: each message on its own
         check_ranges(Path("config.toml"), replace(Settings(), jump_interval_ms=-1, circle_portals_count=0,
                      auto_buy_minutes=0, ascend_bonus_sample_minutes=-1, auto_ascend_percent=-1,
