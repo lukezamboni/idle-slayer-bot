@@ -88,7 +88,7 @@ En el primer inicio de cada día el bot abre los Ajustes del juego, lee estas op
 Pulsa **Iniciar** y haz clic en el juego. El bot solo juega mientras la ventana del juego está activa: cambia a otra ventana para pausarlo y vuelve a hacer clic en el juego para seguir. La ventana muestra:
 
 - **Panel:** qué está haciendo el bot, si encontró el juego con el tamaño correcto, los números de esta partida y los últimos eventos.
-- **Progreso:** cómo fueron las últimas 8 o 24 horas (la noche, por ejemplo): tiempo jugando, en pausa o sin el juego, las ascensiones y el bonus de cada una, compras, minijuegos, problemas, y gráficos del bonus de ascensión y de la actividad por hora.
+- **Progreso:** cómo fue la última hora, las últimas 4, 8 o 24 horas, los últimos 3 o 7 días o la sesión actual (la noche, por ejemplo): en qué se fue el tiempo (jugando, en pausa, sin el juego, apagado), las ascensiones con su ritmo y su bonus, compras, minijuegos y problemas por tipo, cada uno por hora de juego y comparado con el período anterior, y gráficos del bonus de ascensión y de la actividad a lo largo del tiempo.
 - **Configuración:** cada opción explicada con palabras simples, guardada en cuanto la cambias.
 - **Orden del árbol:** qué nodos del Árbol de Ascensión compra el bot y en qué orden. Arrástralos, agrega o quita nodos, o vuelve al orden recomendado.
 - **Actividad:** todo lo que hizo el bot, filtrado por compras, ascensiones, minijuegos o problemas.

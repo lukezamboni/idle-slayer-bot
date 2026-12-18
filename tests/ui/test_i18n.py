@@ -63,8 +63,10 @@ def shown_texts() -> set[str]:
     texts |= set(CARDS) | set(app.PAGES) | set(app.FILTERS) | set(app.STATS) | {app.SETUP, app.SAFETY}
     texts |= set(DOING.values()) | set(MINIGAMES.values()) | set(ANOMALIES) | set(SETTINGS)
     texts |= set(tree_page.ORDER_COLUMNS + tree_page.REST_COLUMNS) - {"#"}
-    texts |= set(progress.PERIODS) | set(progress_page.STATS) | set(progress_page.STATE_NAMES.values())
-    texts |= {name for _, name, _ in progress_page.ROWS}
+    texts |= set(progress.PERIODS) | set(progress.SHORT.values()) | set(progress.COMPARED.values())
+    texts |= set(progress.BUCKET_NAMES.values()) | set(progress_page.STATS) | set(progress_page.STATE_NAMES.values())
+    texts |= {name for _, name, _ in progress_page.ROWS} | {name for _, name, _ in progress_page.TIME_PARTS}
+    texts |= set(progress_page.WEEKDAYS)
     try:  # every range rule broken at once: each message on its own
         check_ranges(Path("config.toml"), replace(Settings(), jump_interval_ms=-1, circle_portals_count=0,
                      auto_buy_minutes=0, ascend_bonus_sample_minutes=-1, auto_ascend_percent=-1,

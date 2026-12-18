@@ -55,7 +55,8 @@ def apply_theme(root: tk.Tk) -> None:
     # Named fonts die with their Python object: keep them on the root.
     root.fonts = [tkfont.Font(root, name="Title", family=family, size=17, weight="bold"),  # type: ignore[attr-defined]
                   tkfont.Font(root, name="Big", family=family, size=20, weight="bold"),
-                  tkfont.Font(root, name="Strong", family=family, size=10, weight="bold")]
+                  tkfont.Font(root, name="Strong", family=family, size=10, weight="bold"),
+                  tkfont.Font(root, name="Medium", family=family, size=14, weight="bold")]
     root.configure(bg=p.bg)
     root.option_add("*Text.font", "TkDefaultFont")
     root.option_add("*Text.background", p.surface)
@@ -81,6 +82,7 @@ def apply_theme(root: tk.Tk) -> None:
     style.configure("Title.TLabel", font="Title")
     style.configure("Stat.Panel.TLabel", background=p.surface, foreground=p.gold, font="Big")
     style.configure("SmallStat.Panel.TLabel", background=p.surface, foreground=p.gold, font="Title")
+    style.configure("TileStat.Panel.TLabel", background=p.surface, foreground=p.gold, font="Medium")
     style.configure("Error.Panel.TLabel", background=p.surface, foreground=p.danger_text)
     style.configure("Error.TLabel", background=p.bg, foreground=p.danger_text)
     style.configure("Warning.TLabel", background=p.bg, foreground=p.warning)
@@ -98,6 +100,12 @@ def apply_theme(root: tk.Tk) -> None:
     style.map("Nav.TButton", background=[("active", p.surface)], foreground=[("active", p.text)])
     style.configure("Current.Nav.TButton", background=p.raised, foreground=p.text, font="Strong")
     style.map("Current.Nav.TButton", background=[("active", p.raised)])
+    # The Progress page's range picker: a row of short buttons, the chosen one in the frames' copper.
+    style.configure("Segment.TButton", background=p.raised, foreground=p.muted, padding=(10, 3), borderwidth=0)
+    style.map("Segment.TButton", background=[("pressed", p.bg), ("active", "#3F3048")], foreground=[("active", p.text)])
+    style.configure("Current.Segment.TButton", background=p.frame, foreground=p.bg, font="Strong")
+    style.map("Current.Segment.TButton", background=[("active", p.stud), ("pressed", p.frame)],
+              foreground=[("active", p.bg)])
     style.configure("Link.Panel.TLabel", background=p.surface, foreground=p.accent)
     style.configure("Link.TLabel", background=p.bg, foreground=p.accent)
 

@@ -86,7 +86,7 @@ At the first start of each day the bot opens the game's Settings, reads these op
 Press **Start**, then click on the game. The bot only plays while the game window is focused: switch to another window to pause it, and click the game again to resume. The window shows:
 
 - **Dashboard:** what the bot is doing, whether the game is found at the right size, this run's numbers and the latest events.
-- **Progress:** how the last 8 or 24 hours went (overnight, say): time playing, paused or without the game, ascensions and the bonus each was taken at, purchases, minigames, problems, and charts of the ascension bonus and the activity per hour.
+- **Progress:** how the last hour, 4, 8 or 24 hours, 3 or 7 days or the current run went (overnight, say): how the time was spent (playing, paused, without the game, off), ascensions with their pace and bonus, purchases, minigames and problems by kind, each with a rate per hour played and compared with the period before, and charts of the ascension bonus and the activity over time.
 - **Settings:** every option in plain words, saved as you change it.
 - **Tree order:** which Ascension Tree nodes the bot buys, and in what order. Drag them, add or remove them, or go back to the recommended order.
 - **Activity:** everything the bot did, filtered by purchases, ascensions, minigames or problems.
