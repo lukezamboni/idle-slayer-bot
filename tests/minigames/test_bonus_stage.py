@@ -215,10 +215,7 @@ def test_the_stage_is_told_from_its_start_screen(game, fake, frame: str, stage: 
     assert stage_number(game) == stage
 
 
-@pytest.mark.parametrize("skip", [False, True])
-def test_bonus_stage_1_is_skipped_and_its_second_wind_declined(game, fake, event_names, skip: bool) -> None:
-    # Left to the jumper it never got an orb: its blind jumps fall short of the orb arcs (0/15 in every
-    # section, live 2026-10-26 and 2026-10-28), and buys paused it in the middle of the stage.
+def bs1_fail_screen_after_the_swipe(fake) -> None:
     fake.frame[:] = read_png(FIXTURES / "start-bs1.png")
 
     def fail_screen_after_the_swipe(action: tuple) -> None:
@@ -228,8 +225,26 @@ def test_bonus_stage_1_is_skipped_and_its_second_wind_declined(game, fake, event
             fake.paint(716, 600, 0xAF0000)  # Close
 
     fake.on_action = fail_screen_after_the_swipe
-    assert bonus_stage(game, skip=skip) == 1
+
+
+@pytest.mark.parametrize(("skip", "play_stage_1"), [(False, False), (True, True)])
+def test_bonus_stage_1_is_skipped_and_its_second_wind_declined(game, fake, event_names, skip: bool,
+                                                               play_stage_1: bool) -> None:
+    # Left to the jumper it never got an orb: its blind jumps fall short of the orb arcs (0/15 in every
+    # section, live 2026-10-26 and 2026-10-28), and buys paused it in the middle of the stage.
+    bs1_fail_screen_after_the_swipe(fake)
+    assert bonus_stage(game, skip=skip, play_stage_1=play_stage_1) == 1
     assert "BonusStage1 Failed" in event_names() and (560, 600) not in fake.clicks()
+    assert "BonusStage1 by sight" not in event_names()
+
+
+def test_bonus_stage_1_is_played_by_sight_and_takes_one_second_wind(game, fake, event_names, tmp_path) -> None:
+    bs1_fail_screen_after_the_swipe(fake)
+    assert bonus_stage(game, skip=False, recordings=tmp_path) == 1
+    names = event_names()
+    assert names.index("BonusStage1 by sight") < names.index("BonusStage1 Retry") < names.index("BonusStage1 Failed")
+    assert fake.clicks().count((560, 600)) == 1
+    assert len(list(tmp_path.glob("bonus-stage-1-*"))) == 1
 
 
 def test_bs2_stops_when_the_stage_ended_without_a_fail_screen(game, fake, event_names) -> None:

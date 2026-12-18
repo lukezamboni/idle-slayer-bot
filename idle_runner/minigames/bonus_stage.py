@@ -3,16 +3,19 @@
 The jump sequences are `cSend(press_ms, post_ms)` pairs copied verbatim. BS2 is table-driven
 (its four sections share one shape); BS3 interleaves waits for on-screen markers, so it stays
 function-per-section like the original. BS3's sections 1 and 4 keep only the original's sync: their jumps are
-decided on sight by bs3_reactive (the timed ones drift off this game version's layout).
+decided on sight by bs3_reactive (the timed ones drift off this game version's layout). Bonus Stage 1, which the
+original skips, is played by sight in bs1.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
 from idle_runner.game import STUCK_MS, Game
 from idle_runner.log import event
 from idle_runner.minigames.common import slide_until, slider_showing
+from idle_runner.minigames.bs1 import play_bs1
 from idle_runner.minigames.bs3_reactive import play_section, wait_reward_cleared
 
 Moves = tuple[tuple[int, int], ...]
@@ -305,8 +308,9 @@ def stage_number(game: Game) -> int:
     return 1 if game.pixel_is(108, 114, 0x1E131F) else 2
 
 
-def bonus_stage(game: Game, skip: bool) -> int:
-    """Play (or skip) the bonus stage on screen; returns its number."""
+def bonus_stage(game: Game, skip: bool, play_stage_1: bool = True, recordings: Path | None = None) -> int:
+    """Play (or skip) the bonus stage on screen; returns its number. Stage 1 is played by sight (minigames/bs1.py)
+    unless `play_stage_1` is off, its frames and jumps recorded under `recordings`."""
     event("Start of BonusStage")
     game.sleep(200)
     stage = stage_number(game)
@@ -314,10 +318,12 @@ def bonus_stage(game: Game, skip: bool) -> int:
     # The original retried while (775, 448) is white, but that pixel is 141416 with the dialog up on this
     # version (2026-10-22): retry while the green handle still shows instead.
     slide_until(game, "bonus_stage", lambda: not slider_showing(game))
-    # Bonus Stage 1 is always skipped, as the original skips every stage but 2 and 3: left to the jumper it
-    # never got an orb (its blind jumps fall short of the orb arcs: 0/15 live on 2026-10-26 and 2026-10-28).
-    if skip or stage == 1:
+    # Bonus Stage 1: the original skips it, and left to the jumper it never got an orb (its blind jumps fall short
+    # of the orb arcs: 0/15 live on 2026-10-26 and 2026-10-28). Since 2026-12-18 it is played by sight.
+    if skip or (stage == 1 and not play_stage_1):
         do_nothing(game, stage)
+    elif stage == 1:
+        play_bs1(game, recordings)
     else:
         game.sleep(3900)
         spirit_boost = game.pixel_is(454, 91, 0xE1E0E2)

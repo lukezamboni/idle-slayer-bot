@@ -77,6 +77,9 @@ FIELDS: dict[str, Field] = {
     # Minigames
     "skip_bonus_stage": Field("Skip bonus stages", "Waits for them to end instead of playing.", "Minigames",
                               "toggle"),
+    "play_bonus_stage_1": Field(
+        "Play Bonus Stage 1", "Jumps over its pits by looking at the screen, for its spheres. Off: lets its time "
+        "run out. Each run is recorded in the logs folder.", "Minigames", "toggle"),
     "no_lockpicking": Field("I don't have Lockpicking 100",
                             "The Divinity that makes Chest Hunt animations twice as fast: without it the bot waits "
                             "longer at each chest.", "Minigames", "toggle"),

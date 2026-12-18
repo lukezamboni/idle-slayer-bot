@@ -33,6 +33,7 @@ class Settings:
     tree_order: tuple[str, ...] = RECOMMENDED_ORDER
     # [minigames]
     skip_bonus_stage: bool = False
+    play_bonus_stage_1: bool = True
     no_lockpicking: bool = True
     no_reinforced_crystal_saver: bool = False
     perfect_chest_hunt: bool = False
@@ -61,7 +62,7 @@ SECTIONS: dict[str, tuple[str, ...]] = {
                 "auto_ascend_percent", "post_ascend_first_buy_seconds", "ascend_bonus_sample_minutes",
                 "auto_buy_tree", "language"),
     "tree": ("tree_order",),
-    "minigames": ("skip_bonus_stage", "no_lockpicking", "no_reinforced_crystal_saver", "perfect_chest_hunt"),
+    "minigames": ("skip_bonus_stage", "play_bonus_stage_1", "no_lockpicking", "no_reinforced_crystal_saver", "perfect_chest_hunt"),
     "minions": ("work_benefits", "improved_work_conditions", "greeks_blessing"),
     "crafting": ("craft_soul_bonus", "craft_rage_pill", "craft_dimensional_staff", "craft_bidimensional_staff"),
     "debug": ("log_dir", "log_level", "save_frames", "blackbox_fps", "blackbox_minutes"),

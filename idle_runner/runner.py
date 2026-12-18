@@ -213,7 +213,8 @@ class Runner:
                     ok = self._routine("check_game_settings", lambda: check_game_settings(g, self.shop))
                     update_state(self.state, settings_ok_date=today if ok else None)
             if start_screen_showing(g):  # bonus stage
-                self._routine("bonus_stage", lambda: bonus_stage(g, s.skip_bonus_stage))
+                self._routine("bonus_stage", lambda: bonus_stage(g, s.skip_bonus_stage, s.play_bonus_stage_1,
+                                                               Path(s.log_dir) / "recordings"))
             if (g.pixel_is(639, 224, 0xFF878A) and g.pixel_is(634, 224, 0xF263BD)
                     and g.pixel_is(644, 224, 0xFFF38F)):  # boss fight
                 if g.pixel_is(30, 690, 0x0B0303):

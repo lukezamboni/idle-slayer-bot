@@ -221,6 +221,10 @@ de bonus de MpS, o cada 30 minutos como máximo (Configuración, Ascensión)."""
     "The Divinity that makes missions 25% faster.": "La Divinidad que hace las misiones un 25 % más rápidas.",
     "Skip bonus stages": "Saltear las Etapas Bonus",
     "Waits for them to end instead of playing.": "Espera a que terminen en vez de jugarlos.",
+    "Play Bonus Stage 1": "Jugar la Etapa Bonus 1",
+    "Jumps over its pits by looking at the screen, for its spheres. Off: lets its time run out. Each run is "
+    "recorded in the logs folder.": "Salta sus pozos mirando la pantalla, por sus esferas. Apagado: deja que se "
+    "acabe su tiempo. Cada partida se graba en la carpeta de logs.",
     "I don't have Lockpicking 100": "No tengo Abrir cerraduras 100",
     "The Divinity that makes Chest Hunt animations twice as fast: without it the bot waits longer at each chest.":
         "La Divinidad que hace el doble de rápidas las animaciones de la Cacería de Cofres: sin ella el bot espera "

@@ -260,7 +260,7 @@ def test_a_coin_on_the_chest_hunt_pixels_is_not_a_chest_hunt(game, fake, jumper,
 
 def test_bonus_stage_is_dispatched_on_the_slow_tick(game, fake, jumper, monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip: calls.append(skip))
+    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip, *rest: calls.append(skip))
     fake.paint(660, 254, 0xFFE737)
     fake.paint(638, 236, 0xFFBB31)
     runner = Runner(game, replace(Settings(), skip_bonus_stage=True), jumper)
@@ -270,9 +270,21 @@ def test_bonus_stage_is_dispatched_on_the_slow_tick(game, fake, jumper, monkeypa
     assert calls == [True]
 
 
+def test_bonus_stage_1_settings_and_the_recordings_folder_are_passed(game, fake, jumper, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(runner_module, "bonus_stage", lambda *args: calls.append(args[1:]))
+    fake.paint(660, 254, 0xFFE737)
+    fake.paint(638, 236, 0xFFBB31)
+    runner = Runner(game, replace(Settings(), play_bonus_stage_1=False, log_dir="somewhere"), jumper)
+    fake.t += 6_000
+    runner.tick()
+
+    assert calls == [(False, False, Path("somewhere") / "recordings")]
+
+
 def test_bonus_stage_with_the_sphere_icon_is_dispatched(game, fake, jumper, monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip: calls.append(skip))
+    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip, *rest: calls.append(skip))
     fake.frame[:] = read_png(Path(__file__).parent / "fixtures" / "bonus_stage" / "start-bs1-sphere.png")
     runner = Runner(game, Settings(), jumper)
     fake.t += 6_000
@@ -866,7 +878,7 @@ def test_buy_now_works_with_auto_buy_off(game, fake, jumper, monkeypatch) -> Non
 
 def test_buy_now_waits_for_a_minigame(game, fake, jumper, monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip: calls.append("bonus stage"))
+    monkeypatch.setattr(runner_module, "bonus_stage", lambda g, skip, *rest: calls.append("bonus stage"))
     fake.paint(660, 254, 0xFFE737)
     fake.paint(638, 236, 0xFFBB31)
     runner = Runner(game, Settings(), jumper)

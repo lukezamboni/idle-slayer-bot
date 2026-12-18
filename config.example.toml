@@ -39,6 +39,8 @@ language = "auto"                        # the window's language: "auto" (the sy
 
 [minigames]
 skip_bonus_stage = false                 # don't play bonus stages, wait for them to end
+play_bonus_stage_1 = true                # play Bonus Stage 1 by sight (false: let its time run out); each run
+                                         # is recorded in <log_dir>/recordings (the latest 10)
 no_lockpicking = true                    # true if you DON'T have the Divinity Lockpicking 100
 no_reinforced_crystal_saver = false      # true only if you DON'T own the Reinforced Crystal Saver (crafting):
                                          # the life saver is then opened after the 1st chest, even with
