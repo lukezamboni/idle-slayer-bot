@@ -3,6 +3,7 @@ import subprocess
 import sys
 import types
 
+import numpy as np
 import pytest
 
 from idle_runner.game import Game, GameUnavailable, open_backend
@@ -192,3 +193,108 @@ def test_quiet_pixel_search_logs_only_hits(game, fake, caplog) -> None:
         assert not game.pixel_is(650, 36, 0xCA9700, quiet=True)
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("pixel_search")]
     assert len(lines) == 1 and lines[0].startswith("pixel_search (385,280,")
+
+
+class CountingBackend:
+    """FakeBackend whose grabs are counted and copied, like the real ones (FakeBackend hands out views)."""
+
+    def __init__(self, fake) -> None:
+        self.fake, self.grabs = fake, []
+
+    def __getattr__(self, name):
+        return getattr(self.fake, name)
+
+    def grab(self, x, y, w, h):
+        self.grabs.append((x, y, w, h))
+        return self.fake.grab(x, y, w, h).copy()
+
+
+@pytest.fixture
+def counted(fake):
+    backend = CountingBackend(fake)
+    return backend, Game(backend, offset=OFFSET, whole_frame_reads=True)
+
+
+def test_reads_between_inputs_come_from_one_whole_frame(counted) -> None:
+    backend, game = counted
+    backend.fake.paint(400, 300, 0xFF0000)
+    assert game.pixel_is(400, 300, 0xFF0000)
+    assert game.pixel_search(300, 200, 500, 400, 0xFF0000) == (400, 300)
+    assert game.grab(399, 299, 401, 301).shape == (3, 3, 3)
+    assert backend.grabs == [(0, 0, 1280, 720)]
+
+
+def test_a_sleep_or_an_input_reads_a_new_frame(counted) -> None:
+    backend, game = counted
+    assert not game.pixel_is(400, 300, 0xFF0000)
+    backend.fake.paint(400, 300, 0xFF0000)
+    assert not game.pixel_is(400, 300, 0xFF0000)  # same frame: the change isn't seen yet
+    game.sleep(1)
+    assert game.pixel_is(400, 300, 0xFF0000)
+    backend.fake.paint(400, 300, 0x00FF00)
+    game.tap("Up")
+    assert game.pixel_is(400, 300, 0x00FF00)
+    backend.fake.paint(400, 300, 0x0000FF)
+    game.click(400, 300)
+    assert game.pixel_is(400, 300, 0x0000FF)
+
+
+def test_a_frame_is_never_older_than_the_max_age(counted) -> None:
+    from idle_runner.game import FRAME_MAX_AGE_MS
+    backend, game = counted
+    game.pixel_is(400, 300, 0xFF0000)
+    backend.fake.paint(400, 300, 0xFF0000)
+    backend.fake.t += FRAME_MAX_AGE_MS + 1  # busy, without sleeping (e.g. find_until's own loop between sleeps)
+    assert game.pixel_is(400, 300, 0xFF0000)
+    assert len(backend.grabs) == 2
+
+
+def test_find_until_sees_the_colour_appear(counted) -> None:
+    backend, game = counted
+    backend.fake.on_action = None
+    original = backend.fake.sleep_ms
+
+    def sleep_then_paint(ms):
+        original(ms)
+        if backend.fake.t > 50:
+            backend.fake.paint(400, 300, 0xFF0000)
+    backend.fake.sleep_ms = sleep_then_paint
+    assert game.find_until(390, 290, 410, 310, 0xFF0000, timeout_ms=1000) == (400, 300)
+
+
+def test_frames_are_per_thread(counted) -> None:
+    import threading
+    backend, game = counted
+    game.pixel_is(400, 300, 0xFF0000)
+    backend.fake.paint(400, 300, 0xFF0000)
+    other = threading.Thread(target=lambda: game.tap("Up"))  # the jumper
+    other.start()
+    other.join()
+    assert not game.pixel_is(400, 300, 0xFF0000)  # the main loop's frame wasn't thrown away...
+    game.sleep(1)
+    assert game.pixel_is(400, 300, 0xFF0000)  # ...until its own sleep
+
+
+def test_frames_are_read_only(counted) -> None:
+    _, game = counted
+    region = game.grab(400, 300, 409, 309)
+    with pytest.raises(ValueError):
+        region[0, 0] = (1, 2, 3)
+
+
+def test_reads_outside_the_window_and_after_a_resize_still_work(counted) -> None:
+    backend, game = counted
+    assert game.pixel_search(1270, 700, 1400, 800, 0xFF0000) is None  # clipped, as before
+    backend.fake.frame = np.zeros((800, 1400, 3), dtype=np.uint8)
+    game.refresh_size()
+    backend.fake.paint(1300, 780, 0xFF0000)
+    assert game.pixel_is(1300, 780, 0xFF0000)
+    assert backend.grabs[-1] == (0, 0, 1400, 800)
+
+
+def test_whole_frame_reads_follow_the_backend(fake) -> None:
+    assert not Game(fake, offset=OFFSET).whole_frame_reads
+    fake.whole_frame_reads = True
+    assert Game(fake, offset=OFFSET).whole_frame_reads
+    from idle_runner.win32 import Win32Backend
+    assert Win32Backend.whole_frame_reads

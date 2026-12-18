@@ -140,6 +140,12 @@ def wheel_delta(button: int) -> int:
 
 
 class Win32Backend:
+    # A grab copies from the screen and waits for the compositor whatever its size: 10.7 ms for 1 px, 10.9 for
+    # 5x72 and 13.2 for the whole 1280x720 client (median, Windows 11, 2026-12-18), so a tick's six pixel checks
+    # cost ~65 ms. Game reads them from one whole frame instead (FRAME_MAX_AGE_MS). The window's own DC is 0.2 ms
+    # but stale for this DirectX game (no change in 1 s of play), so the screen it is.
+    whole_frame_reads = True
+
     def __init__(self, window_name: str) -> None:
         # The jumper thread and the main loop both send input: one call at a time, as in X11Backend.
         self._lock = threading.RLock()

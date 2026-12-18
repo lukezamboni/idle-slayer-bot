@@ -6,6 +6,7 @@ and borders (`Opt("PixelCoordMode", 0)` / `Opt("MouseCoordMode", 0)`). `offset` 
 to client-area pixels, so each line of the port stays traceable to the AutoIt source.
 """
 import sys
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -22,6 +23,10 @@ Point = tuple[int, int]
 STUCK_MS = 60_000  # safety net for loops the AutoIt original would spin in forever
 LEFT, WHEEL_UP, WHEEL_DOWN = 1, 4, 5
 HELD_KEYS = ("Up", "Right", "a", "d", "r")  # every key the bot ever presses
+# With a backend whose grabs cost the same at any size (Win32Backend.whole_frame_reads), reads come from one whole
+# frame, grabbed again after this long, after any sleep or input of the same thread, or when the window resizes.
+# About one frame of a 60 Hz screen: no read is staler than a grab's own wait for the compositor made it before.
+FRAME_MAX_AGE_MS = 25
 
 
 class GameUnavailable(Exception):
@@ -58,24 +63,47 @@ def open_backend(window_name: str) -> Backend:
 
 class Game:
     def __init__(self, backend: Backend, offset: Point = (8, 31), tolerance: int = 0,
-                 frames_dir: Path | None = None) -> None:
+                 frames_dir: Path | None = None, whole_frame_reads: bool | None = None) -> None:
         self.backend = backend
         self.ox, self.oy = offset
         self.tolerance = tolerance
         self.frames_dir = frames_dir
         self.size = backend.size()
+        # Not in the original. Default: what the backend asks for (see FRAME_MAX_AGE_MS).
+        self.whole_frame_reads = (bool(getattr(backend, "whole_frame_reads", False)) if whole_frame_reads is None
+                                  else whole_frame_reads)
+        self._frames = threading.local()  # each thread's frame: the jumper's taps don't throw the main loop's away
 
     # --- time: AutoIt Sleep / TimerInit / TimerDiff ---
     def now(self) -> float:
         return self.backend.now_ms()
 
     def sleep(self, ms: float) -> None:
+        self.forget_frame()
         self.backend.sleep_ms(ms)
 
     def is_active(self) -> bool:
         return self.backend.is_active()
 
     # --- screen ---
+    def forget_frame(self) -> None:
+        """The next read grabs a new frame (called on every sleep and input)."""
+        self._frames.frame = None
+
+    def _pixels(self, x: int, y: int, w: int, h: int) -> np.ndarray:
+        """Client pixels (h, w, 3): from this thread's whole frame when reads come from one, else grabbed."""
+        if not self.whole_frame_reads:
+            return self.backend.grab(x, y, w, h)
+        frame = getattr(self._frames, "frame", None)
+        if (frame is None or self.now() - self._frames.at > FRAME_MAX_AGE_MS
+                or frame.shape[:2] != (self.size[1], self.size[0])):
+            frame = self.backend.grab(0, 0, *self.size)
+            frame.flags.writeable = False  # every read shares it
+            self._frames.frame, self._frames.at = frame, self.now()
+        if x < 0 or y < 0 or x + w > frame.shape[1] or y + h > frame.shape[0]:
+            return self.backend.grab(x, y, w, h)  # partly outside the window: as before
+        return frame[y:y + h, x:x + w]
+
     def pixel_search(self, left: int, top: int, right: int, bottom: int, color: int,
                      variation: int = 0, quiet: bool = False) -> Point | None:
         """AutoIt PixelSearch.
@@ -99,7 +127,7 @@ class Game:
         x1, y1 = min(x1, width - 1), min(y1, height - 1)
         if x0 > x1 or y0 > y1:
             return None
-        region = self.backend.grab(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+        region = self._pixels(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
         target = np.array([(color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF], dtype=np.uint8)
         tolerance = variation + self.tolerance
         if tolerance == 0:
@@ -120,7 +148,7 @@ class Game:
 
     def grab(self, left: int, top: int, right: int, bottom: int) -> np.ndarray:
         """RGB pixels of an AutoIt rectangle, bounds inclusive (for reading text such as the coins)."""
-        return self.backend.grab(left - self.ox, top - self.oy, right - left + 1, bottom - top + 1)
+        return self._pixels(left - self.ox, top - self.oy, right - left + 1, bottom - top + 1)
 
     def pixel_is(self, x: int, y: int, color: int, quiet: bool = False) -> bool:
         return self.pixel_search(x, y, x, y, color, quiet=quiet) is not None
@@ -218,6 +246,7 @@ class Game:
 
     def move(self, x: int, y: int) -> None:
         """MouseMove(x, y, 0)."""
+        self.forget_frame()
         self._require_focus()
         inputs.info("move (%d,%d)", x, y)
         point = self._client(x, y)
@@ -226,6 +255,7 @@ class Game:
 
     def click(self, x: int, y: int, clicks: int = 1) -> None:
         """MouseClick("left", x, y, clicks, 0): instant move, 10 ms down/up delays (AutoIt defaults)."""
+        self.forget_frame()
         self._require_focus()
         inputs.info("click (%d,%d) x%d", x, y, clicks)
         point = self._client(x, y)
@@ -240,16 +270,19 @@ class Game:
             self.sleep(10)
 
     def mouse_down(self) -> None:
+        self.forget_frame()
         self._require_focus()
         inputs.info("mouse down")
         self.backend.button(LEFT, True)
 
     def mouse_up(self) -> None:
+        self.forget_frame()
         inputs.info("mouse up")
         self.backend.button(LEFT, False)  # never refused: a stuck button is worse than a stray release
 
     def wheel(self, up: bool, notches: int) -> None:
         """MouseWheel($MOUSE_WHEEL_UP/DOWN, notches) at the current pointer position."""
+        self.forget_frame()
         self._require_focus()
         inputs.info("wheel %s x%d", "up" if up else "down", notches)
         button = WHEEL_UP if up else WHEEL_DOWN
@@ -260,6 +293,7 @@ class Game:
 
     def drag(self, x1: int, y1: int, x2: int, y2: int) -> None:
         """MouseClickDrag("left", ...) at AutoIt's default speed: press, wait, glide, wait, release."""
+        self.forget_frame()
         self._require_focus()
         inputs.info("drag (%d,%d) -> (%d,%d)", x1, y1, x2, y2)
         start, end = self._client(x1, y1), self._client(x2, y2)
@@ -278,16 +312,19 @@ class Game:
         self.backend.button(LEFT, False)
 
     def key_down(self, key: str) -> None:
+        self.forget_frame()
         self._require_focus()
         inputs.info("key down %s", key)
         self.backend.key(key, True)
 
     def key_up(self, key: str) -> None:
+        self.forget_frame()
         inputs.info("key up %s", key)
         self.backend.key(key, False)  # never refused, like mouse_up
 
     def tap(self, key: str) -> None:
         """Send("{key}") / ControlSend with AutoIt's default 5 ms key delays."""
+        self.forget_frame()
         self._require_focus()
         inputs.debug("tap %s", key)  # mostly the jumper: too frequent for INFO
         self.backend.key(key, True)
@@ -302,6 +339,7 @@ class Game:
         holds `d` for 15 s) is released at once if the user switches windows, instead of
         auto-repeating into the newly focused window.
         """
+        self.forget_frame()
         self._require_focus()
         inputs.info("hold %s %d ms, then %d ms", key, press_ms, post_ms)
         self.backend.key(key, True)
@@ -316,6 +354,7 @@ class Game:
 
     def release_all(self) -> None:
         """Release every key and the mouse button (on exit, so nothing stays stuck in X)."""
+        self.forget_frame()
         for key in HELD_KEYS:
             self.backend.key(key, False)
         self.backend.button(LEFT, False)
