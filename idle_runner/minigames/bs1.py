@@ -74,6 +74,9 @@ MIN_PLAN_SPEED = 150  # px/s: never plan slower (the countdown walk)
 MAX_SPEED = 2000
 SPEED_SMOOTHING = 0.35
 EDGE_MARGIN_MS = 40   # look this much past the next tick + lift-off for the end of the ground
+ORB_WAIT_MS = 1200    # a jump for spheres waits up to this long for a better moment (an arc is ~310 px, 0.6 s)
+ORB_STEP_MS = 40
+STRICT = 14           # px: the pickup box shrunk this much each way for the `centred` count
 LOOKAHEAD_MS = 1500   # a pit closer than this counts for "last chance" jumps
 FALL_FEET = 620       # feet lower than this: fallen into a pit
 MISSING_FALL_MS = 400 # the player unseen this long after a jump: fallen (it respawns)
@@ -209,6 +212,7 @@ class Outcome:
     orbs: int
     end_ms: float  # when it lands, fails or the horizon ends
     reason: str    # "landed", "pit", "wall", "fell", "running"
+    centred: int = 0  # spheres caught with a pickup box STRICT px smaller each way: the tie-break for timing
 
 
 class Scene:
@@ -272,16 +276,38 @@ class Scene:
             i, ok, reason = min(events, key=lambda e: e[0])
         else:
             i, ok, reason = len(t) - 1, jump is None, "running" if jump is None else "fell"
-        return Outcome(ok, self._orbs(px, y[:i + 1], moved[:i + 1]), float(t[i]), reason)
+        return Outcome(ok, self._orbs(px, y[:i + 1], moved[:i + 1]), float(t[i]), reason,
+                       self._orbs(px, y[:i + 1], moved[:i + 1], STRICT))
 
-    def _orbs(self, px: float, y: np.ndarray, moved: np.ndarray) -> int:
+    def _orbs(self, px: float, y: np.ndarray, moved: np.ndarray, shrink: float = 0) -> int:
         if not len(self.orbs) or not len(y):
             return 0
         ox = self.orbs[:, 0:1] - moved[None, :]
         oy = self.orbs[:, 1:2]
-        inside_x = (ox >= px - BACK - ORB_R) & (ox <= px + FRONT + ORB_R)
-        inside_y = (oy >= y[None, :] - BODY_H - ORB_R) & (oy <= y[None, :] + ORB_R)
+        reach = ORB_R - shrink
+        inside_x = (ox >= px - BACK - reach) & (ox <= px + FRONT + reach)
+        inside_y = (oy >= y[None, :] - BODY_H - reach) & (oy <= y[None, :] + reach)
         return int((inside_x & inside_y).any(axis=1).sum())
+
+
+def most_orbs_later(scene: Scene, px: float, feet: float, v: float, tick_ms: float, physics: Physics,
+                    beat: tuple[int, int]) -> tuple[int, int]:
+    """The best (spheres, centred) a safe jump pressed later (up to ORB_WAIT_MS) would get; stops once one beats
+    `beat`. Among the moments catching as many spheres, the one with the most `centred` is the arc's middle: the
+    real pickup box is only estimated, so the jump aims where a smaller one would still catch them.
+
+    Live 2026-12-18 16:35, each arc: comparing with one tick later only, the bot jumped as soon as a jump caught
+    the arc's first sphere (1 of 7, "no fewer a tick later") and got 5; its own model gave all 7 for the same jump
+    pressed ~650 ms later, and safe. Running on must stay safe until then (simulate checks it)."""
+    most = (0, 0)
+    for delay in np.arange(max(tick_ms, ORB_STEP_MS), ORB_WAIT_MS, ORB_STEP_MS):
+        for jump in JUMPS:
+            outcome = scene.simulate(px, feet, v, jump, float(delay), physics)
+            if outcome.ok:
+                most = max(most, (outcome.orbs, outcome.centred))
+        if most > beat:
+            break
+    return most
 
 
 @dataclass(frozen=True)
@@ -296,14 +322,14 @@ def decide(scene: Scene, px: float, feet: float, v: float, tick_ms: float, physi
 
     - The ground ends (or a wall comes) before the next look plus lift-off: jump now, the safe jump catching the
       most spheres (the shortest of those), else the longest.
-    - A safe jump now catches spheres the run wouldn't, and no fewer than the same jump a tick later: jump (its
-      arc lines up best now).
+    - A safe jump now catches spheres the run wouldn't, and no fewer than any safe jump pressed later
+      (most_orbs_later): jump (its arc lines up best now).
     - A pit is coming, a safe jump exists now and none will a tick later: jump ("last chance").
     """
     v = max(v, MIN_PLAN_SPEED)
     now = [(jump, scene.simulate(px, feet, v, jump, 0, physics)) for jump in JUMPS]
     safe = [(j, o) for j, o in now if o.ok]
-    best = max(safe, key=lambda jo: (jo[1].orbs, -jo[0].hold_ms)) if safe else None
+    best = max(safe, key=lambda jo: (jo[1].orbs, jo[1].centred, -jo[0].hold_ms)) if safe else None
     run = scene.simulate(px, feet, v, None, 0, physics, horizon_ms=tick_ms + LIFT_MS + EDGE_MARGIN_MS)
     if not run.ok:
         if best:
@@ -311,8 +337,8 @@ def decide(scene: Scene, px: float, feet: float, v: float, tick_ms: float, physi
         return Decision(JUMPS[-1], f"no safe jump ({run.reason})")
     if best and best[1].orbs:
         running = scene.simulate(px, feet, v, None, 0, physics, horizon_ms=best[1].end_ms)
-        later = scene.simulate(px, feet, v, best[0], tick_ms, physics)
-        if best[1].orbs > running.orbs and best[1].orbs >= later.orbs:
+        score = (best[1].orbs, best[1].centred)
+        if best[1].orbs > running.orbs and score >= most_orbs_later(scene, px, feet, v, tick_ms, physics, score):
             return Decision(best[0], "orbs", best[1].orbs)
     ahead = scene.simulate(px, feet, v, None, 0, physics, horizon_ms=LOOKAHEAD_MS)
     clearing = [(j, o) for j, o in safe if o.end_ms > ahead.end_ms]  # over the pit, not short of it

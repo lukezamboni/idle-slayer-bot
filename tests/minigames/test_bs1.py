@@ -331,6 +331,12 @@ class StageSim(FakeBackend):
         return img[y:y + h, x:x + w]
 
 
+def arc(centre: float) -> list[tuple[float, float]]:
+    """An arc as recorded live 2026-12-18 16:35 (all three alike): 7 spheres 52 px apart centred over a 208 px pit,
+    the middle five ~298 px above the ground (centres y 162-170 over 466), the two ends ~248 (y 214-222)."""
+    return [(centre + k * 52, GROUND - (248 if abs(k) == 3 else 298)) for k in range(-3, 4)]
+
+
 def stage_level(pits: int = 14) -> tuple[list[tuple[int, int, int]], list[tuple[float, float]]]:
     """Pits of 108-316 px (the measured range), one lower pillar, spheres in arcs over some pits and over a flat
     stretch."""
@@ -344,21 +350,36 @@ def stage_level(pits: int = 14) -> tuple[list[tuple[int, int, int]], list[tuple[
         top = 500 if i == 6 else GROUND
         platforms.append((start, start + length, top))
         if i % 3 == 0:  # an arc over the pit
-            centre = x + gap / 2
-            for k in range(-3, 4):
-                orbs.append((centre + k * 45, GROUND - 60 - 150 * (1 - (k / 3.5) ** 2)))
+            orbs += arc(x + gap / 2)
         if i == 4:  # an arc over the flat ground after this pit
-            for k in range(-2, 3):
-                orbs.append((start + 350 + k * 45, GROUND - 60 - 100 * (1 - (k / 3) ** 2)))
+            orbs += arc(start + 350)
         x = start + length
     platforms.append((x + 200, x + 4000, GROUND))
     return platforms, orbs
 
 
+def test_an_arc_is_jumped_for_at_its_best_moment_not_at_its_first_sphere() -> None:
+    """Live 2026-12-18 16:35: each arc was jumped for when a jump caught its first sphere (1 of 7), and 5 of 7 were
+    collected. Approaching the arc, the bot now runs on until the jump catching the most comes."""
+    v, tick = 490.0, 25.0
+    first = None
+    for step in range(60):  # the arc and its pit come closer, one tick at a time
+        centre = 1100 - v * step * tick / 1000
+        profile = np.full(1280 // bs1.STEP + 1, GROUND)
+        profile[int((centre - 104) // bs1.STEP):int((centre + 104) // bs1.STEP) + 1] = PIT
+        decision = decide(Scene(profile, arc(centre)), PX, GROUND, v, tick, Physics())
+        if decision.jump is not None:
+            first = decision
+            break
+    assert first is not None and first.reason == "orbs"
+    assert first.orbs == 7
+
+
 def test_plays_a_whole_simulated_stage_as_it_speeds_up() -> None:
     """Ten pits of 108-316 px and a lower pillar at 480 -> 750 px/s, the stage's jumps 10% lower and shorter than
-    the table (the bot measures them as it goes). Over the 14-pit level, 480 -> 750 in 20 s: no falls and 27/40,
-    30/40 and 19/40 spheres (1 wall) with the stage's jumps as the table, 10% smaller and 10% bigger."""
+    the table (the bot measures them as it goes). Over the 14-pit level with the recorded arcs, 480 -> 750 in 20 s:
+    no falls and 38/42, 37/42 and 38/42 spheres with the stage's jumps as the table, 10% smaller and 10% bigger
+    (36, 35 and 33 when orb jumps only compared with one tick later)."""
     from idle_runner.game import Game
 
     platforms, orbs = stage_level(pits=10)
